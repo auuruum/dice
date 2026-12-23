@@ -1,0 +1,19 @@
+[package]
+name = "dice"
+version = "0.0.1"
+edition = "2024"
+description = "Roll dice offline. Community plugin by auuruum, who also maintains Deckly."
+authors = ["auuruum"]
+license = "MIT"
+publish = false
+
+[dependencies]
+deckly-sdk = "0.0.2"
+serde = { version = "1", features = ["derive"] }
+rand = "0.10"
+serde_json = "1"
+
+[lints.clippy]
+# Standard output belongs to Deckly: a println! breaks the plugin. Log with
+# eprintln!, which Deckly keeps in the plugin's log.
+print_stdout = "deny"
