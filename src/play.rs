@@ -1,0 +1,182 @@
+//! What every action shares: a press samples the result at once, then an
+//! optional animation hides it for a moment.
+
+use crate::Source;
+use deckly_sdk::prelude::*;
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+use std::ops::RangeInclusive;
+use std::time::{Duration, Instant};
+
+/// Milliseconds.
+const ANIMATION: RangeInclusive<i64> = 100..=2000;
+const FRAME: Duration = Duration::from_millis(50);
+
+/// The rules of one key, made from valid settings.
+pub trait Game: Sized + 'static {
+    const ID: &'static str;
+    const NAME: &'static str;
+    const TOOLTIP: &'static str;
+    const ICON: &'static str;
+    /// The value before the first press.
+    const READY: &'static str;
+    /// The detail line while the result is hidden; ends with "…".
+    const BUSY: &'static str;
+    type Settings: Clone + Default + Serialize + DeserializeOwned + Send + 'static;
+
+    fn form(form: &mut Form);
+    /// `Err` names the setting to fix, short enough for the key.
+    fn new(settings: &Self::Settings) -> Result<Self, &'static str>;
+    fn label(&self) -> String;
+    fn play(&self, source: &mut impl Source) -> i64;
+    /// An outcome to show in an animation frame, never the source's.
+    fn decoy(&self, frame: i64) -> i64;
+    fn value(&self, outcome: i64) -> String;
+    /// Adds the detail line, and colours of its own if the outcome has any.
+    fn finish(&self, face: Face, outcome: i64) -> Face;
+}
+
+/// Spreads frames over `0..span` without random numbers, so an animation
+/// takes nothing from the source of results.
+pub fn spread(frame: i64, span: i64) -> i64 {
+    (frame * 618).rem_euclid(1000) * span / 1000
+}
+
+/// A game's settings and the animation's. Mistyped fields are kept as they
+/// are: the SDK would replace them with defaults before `new` could refuse
+/// them if these were typed.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Options<T> {
+    #[serde(flatten)]
+    game: T,
+    animate: Value,
+    animation_ms: Value,
+}
+
+impl<T: Default> Default for Options<T> {
+    fn default() -> Self {
+        Self {
+            game: T::default(),
+            animate: true.into(),
+            animation_ms: 500.into(),
+        }
+    }
+}
+
+impl<T> Options<T> {
+    /// The game and how long to animate, if at all.
+    fn read<G: Game<Settings = T>>(&self) -> Result<(G, Option<Duration>), &'static str> {
+        let game = G::new(&self.game)?;
+        let ms = whole(&self.animation_ms, &ANIMATION).ok_or("Duration")?;
+        let animate = self.animate.as_bool().ok_or("Animation")?;
+        Ok((
+            game,
+            animate.then(|| Duration::from_millis(ms.unsigned_abs())),
+        ))
+    }
+}
+
+/// A whole number within `range`.
+pub fn whole(value: &Value, range: &RangeInclusive<i64>) -> Option<i64> {
+    value.as_i64().filter(|n| range.contains(n))
+}
+
+/// The action that plays `G`.
+pub struct Play<G, S> {
+    source: S,
+    outcome: Option<i64>,
+    /// When the animation ends; `None` once the outcome shows.
+    ends: Option<Instant>,
+    frame: i64,
+    game: std::marker::PhantomData<fn() -> G>,
+}
+
+impl<G, S: Default> Default for Play<G, S> {
+    fn default() -> Self {
+        Self {
+            source: S::default(),
+            outcome: None,
+            ends: None,
+            frame: 0,
+            game: std::marker::PhantomData,
+        }
+    }
+}
+
+impl<G: Game, S: Source> Action for Play<G, S> {
+    const ID: &'static str = G::ID;
+    const NAME: &'static str = G::NAME;
+    const TOOLTIP: &'static str = G::TOOLTIP;
+    const ICON: &'static str = G::ICON;
+    type Settings = Options<G::Settings>;
+
+    fn form(form: &mut Form) {
+        G::form(form);
+        form.section("Animation");
+        form.checkbox("animate", "Animate the result")
+            .default(true)
+            .help("Turn off to show the result at once.");
+        form.slider("animation_ms", "Duration (ms)", ANIMATION)
+            .step(50)
+            .default(500)
+            .visible_when("animate", true);
+    }
+
+    fn key_down(&mut self, key: &Key<Self>) {
+        match key.settings().read::<G>() {
+            Ok((game, animation)) => {
+                self.outcome = Some(game.play(&mut self.source));
+                self.ends = animation.map(|length| Instant::now() + length);
+                if self.ends.is_some() {
+                    key.every(FRAME);
+                }
+            }
+            Err(reason) => {
+                eprintln!("{}: check the settings: {reason}", G::NAME);
+                key.show_alert();
+            }
+        }
+    }
+
+    // The timer stops by itself when the key disappears.
+    fn tick(&mut self, key: &Key<Self>) {
+        self.frame += 1;
+        if self.ends.is_none_or(|end| Instant::now() >= end) {
+            self.ends = None;
+            key.stop_timer();
+        }
+    }
+
+    fn settings_changed(&mut self, key: &Key<Self>) {
+        self.outcome = None;
+        self.ends = None;
+        key.stop_timer();
+    }
+
+    fn face(&self, key: &Key<Self>) -> Option<Face> {
+        let (game, _) = match key.settings().read::<G>() {
+            Ok(read) => read,
+            Err(reason) => {
+                return Some(
+                    Face::new()
+                        .value("Fix")
+                        .detail(reason)
+                        .background(Color::rgb(120, 32, 55))
+                        .color(Color::rgb(255, 255, 255)),
+                );
+            }
+        };
+        let base = Face::new()
+            .label(game.label())
+            .background(Color::rgb(18, 48, 70))
+            .color(Color::rgb(102, 234, 214));
+        Some(match self.outcome {
+            None => base.value(G::READY),
+            Some(_) if self.ends.is_some() => base
+                .value(game.value(game.decoy(self.frame)))
+                .detail(G::BUSY)
+                .color(Color::rgb(140, 170, 185)),
+            Some(outcome) => game.finish(base, outcome).value(game.value(outcome)),
+        })
+    }
+}
