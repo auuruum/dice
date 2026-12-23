@@ -117,8 +117,9 @@ impl Game for Roll {
         match (self.count, self.sides, raw) {
             (1, 20, 20) => face
                 .detail("NAT 20")
-                .background(Color::rgb(255, 215, 100))
-                .color(Color::rgb(45, 28, 5)),
+                // Light text: Deckly's black outline smears dark small print.
+                .background(Color::rgb(98, 50, 0))
+                .color(Color::rgb(255, 232, 110)),
             (1, 20, 1) => face
                 .detail("NAT 1")
                 .background(Color::rgb(140, 25, 55))
