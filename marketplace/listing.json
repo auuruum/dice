@@ -1,0 +1,22 @@
+{
+  "summary": "Roll dice, flip a coin or pick a random number with one key press.",
+  "description": "Roll Dice: D4 to D100 or your own number of sides, up to 100 dice and a modifier. One D20 marks a natural 20 and a natural 1.\n\nCoin Flip: Heads or Tails.\n\nRandom Number: any whole number between two limits.\n\nResults come from your computer's own random source, without a network. The short animation can be turned off.\n\nA personal plugin by auuruum, who also maintains Deckly. It is not an official Deckly plugin.\n\nTested with simulated keys. Not yet tried on a device.",
+  "categories": ["fun"],
+  "tags": ["dice", "d20", "coin", "random", "tabletop"],
+  "deckly": { "min": "0.0.6" },
+  "packages": [{
+    "targets": [
+      { "target": "x86_64-unknown-linux-gnu", "sessions": ["x11", "wayland"] },
+      { "target": "x86_64-pc-windows-msvc" },
+      { "target": "aarch64-apple-darwin" }
+    ]
+  }],
+  "changelog": "First release.",
+  "access": [],
+  "paid_services": [],
+  "support_url": "https://github.com/auuruum/dice/issues",
+  "media": {
+    "icon": { "file": "icon.png", "redistributable": true },
+    "screenshots": [{ "file": "keys.png", "redistributable": true }]
+  }
+}
