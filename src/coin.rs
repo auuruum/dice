@@ -1,4 +1,5 @@
 use crate::Source;
+use crate::draw;
 use crate::play::Game;
 use deckly_sdk::prelude::*;
 
@@ -13,7 +14,6 @@ impl Game for Coin {
     const NAME: &'static str = "Coin Flip";
     const TOOLTIP: &'static str = "Flip a coin offline: heads or tails.";
     const ICON: &'static str = "assets/coin.svg";
-    const READY: &'static str = "Flip";
     const BUSY: &'static str = "Flipping…";
     type Settings = Settings;
 
@@ -39,14 +39,15 @@ impl Game for Coin {
         if side == 1 { "Heads" } else { "Tails" }.into()
     }
 
-    fn finish(&self, face: Face, side: i64) -> Face {
-        let face = face.detail("Result");
-        if side == 1 {
-            // Light text: Deckly's black outline smears dark small print.
-            face.background(Color::rgb(116, 78, 12))
-                .color(Color::rgb(255, 226, 140))
+    fn picture(&self, side: Option<i64>) -> Option<&'static str> {
+        Some(if side == Some(2) {
+            include_str!("../assets/tails.svg")
         } else {
-            face
-        }
+            include_str!("../assets/coin.svg")
+        })
+    }
+
+    fn mark(&self, side: i64) -> Option<(&'static str, &'static str)> {
+        Some((if side == 1 { "Heads" } else { "Tails" }, draw::WHITE))
     }
 }

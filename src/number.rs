@@ -38,7 +38,6 @@ impl Game for Number {
     const NAME: &'static str = "Random Number";
     const TOOLTIP: &'static str = "Pick a whole number offline, both ends included.";
     const ICON: &'static str = "assets/number.svg";
-    const READY: &'static str = "Pick";
     const BUSY: &'static str = "Picking…";
     type Settings = Settings;
 
@@ -75,7 +74,13 @@ impl Game for Number {
         number.to_string()
     }
 
-    fn finish(&self, face: Face, _: i64) -> Face {
-        face.detail("Result")
+    fn picture(&self, number: Option<i64>) -> Option<&'static str> {
+        number
+            .is_none()
+            .then_some(include_str!("../assets/number.svg"))
+    }
+
+    fn mark(&self, _: i64) -> Option<(&'static str, &'static str)> {
+        None
     }
 }

@@ -1,4 +1,5 @@
 mod coin;
+mod draw;
 mod number;
 mod play;
 mod roll;
@@ -38,7 +39,5 @@ fn main() {
     plugin::<Random>().run_or_exit()
 }
 
-#[cfg(test)]
-mod preview;
 #[cfg(test)]
 mod tests;
