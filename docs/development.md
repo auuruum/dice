@@ -33,3 +33,13 @@ DICE_PREVIEW=target/preview.png cargo test pictures
 `src/font.ttf` holds the printable ASCII characters and `…` of Noto Sans
 Bold. The keys are drawn from its outlines, so they look the same on every
 system.
+
+## Pictures
+
+```sh
+deckly-cli screenshot
+```
+
+Makes the pictures in `marketplace/media/` from `marketplace/pictures.json`,
+with the keys of the running plugin. It rolls until a natural 20 comes up, so
+it takes about half a minute.

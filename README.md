@@ -1,22 +1,17 @@
-# Dice for Deckly
+![Dice: roll, flip or pick with one key](marketplace/media/banner.png)
 
-Roll dice, flip a coin or pick a random number with one key.
+Roll any dice, flip a coin or pick a random number with one key. Works offline.
 
-## Install
+![A deck with the plugin's keys](marketplace/media/keys.png)
 
-In [Deckly](https://github.com/deckly-app/Deckly), open **Plugins →
-Marketplace**, choose **Dice** and drag an action from **Fun** onto a key.
+## Use it
 
-| Action | Settings |
-| --- | --- |
-| **Roll Dice** | D4 to D100 or 2–1000 sides, up to 100 dice, a modifier |
-| **Coin Flip** | |
-| **Random Number** | Any whole numbers from −99999 to 99999 |
+1. Get [Deckly](https://github.com/deckly-app/Deckly), then find **Dice** in its Marketplace.
+2. Drag **Roll Dice**, **Coin Flip** or **Random Number** from **Fun** onto a key.
+3. Press it.
 
-The animation can be made shorter or turned off. Everything works offline.
+D4 to D100 or 2–1000 sides, up to 100 dice, a modifier; numbers from −99999 to 99999. The animation can be shorter or off.
 
 ## Licence
 
-Code and pictures: [MIT](LICENSE). Lettering on the keys: Noto Sans,
-[OFL 1.1](assets/FONT-LICENSE.txt). A Community plugin by auuruum, who also
-maintains Deckly. [How it works and how to build it](docs/development.md).
+[MIT](LICENSE), a Community plugin by auuruum, who also maintains Deckly. Lettering on the keys: Noto Sans, [OFL 1.1](assets/FONT-LICENSE.txt). [How it works and how to build it](docs/development.md).

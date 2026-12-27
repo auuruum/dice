@@ -55,6 +55,14 @@ Wayland from the first version, without waiting to be asked.
   use "unsupported" when the system lacks the feature, not because the code
   for it is more work.
 
+## Look
+
+- Keys are transparent. Only the digits' colour marks a natural 20 or 1.
+- The README stays one screen: the banner, one sentence, the picture, how to
+  use it and the licence. Everything else goes to `docs/`.
+- After a change to how keys look, run `deckly-cli screenshot` and look at
+  the pictures.
+
 ## Writing actions
 
 - All key events of the plugin run one after another on one thread. Never
