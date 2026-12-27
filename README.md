@@ -4,9 +4,11 @@ Roll any dice, flip a coin or pick a random number with one key. Works offline.
 
 ![A deck with the plugin's keys](marketplace/media/keys.png)
 
+[![Install in Deckly](https://deckly-app.github.io/marketplace/buttons/install-in-deckly.svg)](https://deckly-app.github.io/marketplace/plugins/com.auuruum.dice/)
+
 ## Use it
 
-1. Get [Deckly](https://github.com/deckly-app/Deckly), then find **Dice** in its Marketplace.
+1. Press the button above, or find **Dice** in the Marketplace of [Deckly](https://github.com/deckly-app/Deckly).
 2. Drag **Roll Dice**, **Coin Flip** or **Random Number** from **Fun** onto a key.
 3. Press it.
 
