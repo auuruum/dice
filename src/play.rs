@@ -2,6 +2,7 @@
 //! optional animation hides it for a moment.
 
 use crate::Source;
+use crate::draw::{self, Look};
 use deckly_sdk::prelude::*;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -18,9 +19,7 @@ pub trait Game: Sized + 'static {
     const NAME: &'static str;
     const TOOLTIP: &'static str;
     const ICON: &'static str;
-    /// The value before the first press.
-    const READY: &'static str;
-    /// The detail line while the result is hidden; ends with "…".
+    /// The line under the value while the result is hidden; ends with "…".
     const BUSY: &'static str;
     type Settings: Clone + Default + Serialize + DeserializeOwned + Send + 'static;
 
@@ -32,8 +31,10 @@ pub trait Game: Sized + 'static {
     /// An outcome to show in an animation frame, never the source's.
     fn decoy(&self, frame: i64) -> i64;
     fn value(&self, outcome: i64) -> String;
-    /// Adds the detail line, and colours of its own if the outcome has any.
-    fn finish(&self, face: Face, outcome: i64) -> Face;
+    /// The picture before the first press, and for an outcome that has one.
+    fn picture(&self, outcome: Option<i64>) -> Option<&'static str>;
+    /// The line under an outcome when it is not the label, and its colour.
+    fn mark(&self, outcome: i64) -> Option<(&'static str, &'static str)>;
 }
 
 /// Spreads frames over `0..span` without random numbers, so an animation
@@ -122,6 +123,10 @@ impl<G: Game, S: Source> Action for Play<G, S> {
             .visible_when("animate", true);
     }
 
+    fn key_appear(&mut self, key: &Key<Self>) {
+        self.show(key);
+    }
+
     fn key_down(&mut self, key: &Key<Self>) {
         match key.settings().read::<G>() {
             Ok((game, animation)) => {
@@ -130,6 +135,7 @@ impl<G: Game, S: Source> Action for Play<G, S> {
                 if self.ends.is_some() {
                     key.every(FRAME);
                 }
+                self.show(key);
             }
             Err(reason) => {
                 eprintln!("{}: check the settings: {reason}", G::NAME);
@@ -145,38 +151,70 @@ impl<G: Game, S: Source> Action for Play<G, S> {
             self.ends = None;
             key.stop_timer();
         }
+        self.show(key);
     }
 
     fn settings_changed(&mut self, key: &Key<Self>) {
         self.outcome = None;
         self.ends = None;
         key.stop_timer();
+        self.show(key);
+    }
+}
+
+impl<G: Game, S: Source> Play<G, S> {
+    /// Draws the key. The SDK sends only a picture that changed.
+    fn show(&self, key: &Key<Self>) {
+        let look = match key.settings().read::<G>() {
+            Ok((game, _)) => self.look(&game),
+            Err(reason) => Look {
+                picture: None,
+                value: "Fix".into(),
+                line: reason.into(),
+                color: draw::RED,
+                busy: false,
+                title: format!("Fix · {reason}"),
+            },
+        };
+        key.set_image(&draw::draw(&look));
     }
 
-    fn face(&self, key: &Key<Self>) -> Option<Face> {
-        let (game, _) = match key.settings().read::<G>() {
-            Ok(read) => read,
-            Err(reason) => {
-                return Some(
-                    Face::new()
-                        .value("Fix")
-                        .detail(reason)
-                        .background(Color::rgb(120, 32, 55))
-                        .color(Color::rgb(255, 255, 255)),
-                );
-            }
+    fn look(&self, game: &G) -> Look {
+        let label = game.label();
+        let Some(outcome) = self.outcome else {
+            return Look {
+                picture: game.picture(None),
+                value: String::new(),
+                title: label.clone(),
+                line: label,
+                color: draw::WHITE,
+                busy: false,
+            };
         };
-        let base = Face::new()
-            .label(game.label())
-            .background(Color::rgb(18, 48, 70))
-            .color(Color::rgb(102, 234, 214));
-        Some(match self.outcome {
-            None => base.value(G::READY),
-            Some(_) if self.ends.is_some() => base
-                .value(game.value(game.decoy(self.frame)))
-                .detail(G::BUSY)
-                .color(Color::rgb(140, 170, 185)),
-            Some(outcome) => game.finish(base, outcome).value(game.value(outcome)),
-        })
+        let busy = self.ends.is_some();
+        let shown = if busy {
+            game.decoy(self.frame)
+        } else {
+            outcome
+        };
+        let value = game.value(shown);
+        let mark = if busy {
+            Some((G::BUSY, draw::WHITE))
+        } else {
+            game.mark(outcome)
+        };
+        let title = match mark {
+            Some((text, _)) => format!("{label} · {value} · {text}"),
+            None => format!("{label} · {value}"),
+        };
+        let (line, color) = mark.map_or((label, draw::WHITE), |(text, color)| (text.into(), color));
+        Look {
+            picture: game.picture(Some(shown)),
+            value,
+            line,
+            color,
+            busy,
+            title,
+        }
     }
 }

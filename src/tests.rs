@@ -8,10 +8,40 @@ const WAIT: Duration = Duration::from_secs(2);
 /// Several animation frames: enough for a timer that still runs to show.
 const QUIET: Duration = Duration::from_millis(200);
 
+/// The next picture on a key.
+fn image(deck: &Harness, key: &str) -> String {
+    use deckly_sdk::protocol::PluginMessage;
+    let bytes = deck.wait_for(WAIT, |sent| match &sent.message {
+        PluginMessage::SetImage { context, .. } if context == key => Some(sent.blob.clone()),
+        _ => None,
+    });
+    String::from_utf8(bytes.flatten().unwrap()).unwrap()
+}
+
+/// What a picture says in its title.
+#[derive(Debug, PartialEq)]
+struct Shown {
+    label: String,
+    value: Option<String>,
+    detail: Option<String>,
+}
+
+fn shown(deck: &Harness, key: &str) -> Shown {
+    let svg = image(deck, key);
+    let title = svg.split_once("<title>").unwrap().1;
+    let mut parts = title.split_once("</title>").unwrap().0.split(" · ");
+    let mut next = || parts.next().map(str::to_owned);
+    Shown {
+        label: next().unwrap(),
+        value: next(),
+        detail: next(),
+    }
+}
+
 /// The next result on a key, past any animation frames.
-fn result(deck: &Harness, key: &str) -> Face {
+fn result(deck: &Harness, key: &str) -> Shown {
     loop {
-        let face = deck.face(key, WAIT).unwrap();
+        let face = shown(deck, key);
         if !face.detail.as_deref().is_some_and(|d| d.ends_with('…')) {
             return face;
         }
@@ -27,8 +57,8 @@ fn offline_default_roll() {
     let mut deck = Harness::start(plugin::<Random>());
     deck.appear("k", "roll", json!({}));
     deck.press("k");
-    let ready = deck.face("k", WAIT).unwrap();
-    assert_eq!(ready.label.as_deref(), Some("1D20"));
+    let ready = shown(&deck, "k");
+    assert_eq!(ready.label, "1D20");
     let total = value(&deck, "k").parse::<i32>().unwrap();
     assert!((1..=20).contains(&total));
     deck.finish().unwrap();
@@ -51,10 +81,7 @@ fn pools_apply_the_modifier_once() {
         json!({"die":"custom","sides":17,"count":3,"modifier":-4}),
     );
     deck.press("k");
-    assert_eq!(
-        deck.face("k", WAIT).unwrap().label.as_deref(),
-        Some("3D17-4")
-    );
+    assert_eq!(shown(&deck, "k").label, "3D17-4");
     let total = value(&deck, "k").parse::<i32>().unwrap();
     assert_eq!(total, 47);
     deck.finish().unwrap();
@@ -95,7 +122,7 @@ fn rejects_bad_fields_and_unprintable_totals_before_drawing() {
         let k = i.to_string();
         deck.appear(&k, "roll", bad);
         deck.press(&k);
-        assert_eq!(deck.face(&k, WAIT).unwrap().value.as_deref(), Some("Fix"));
+        assert_eq!(shown(&deck, &k).label, "Fix");
         assert!(
             matches!(deck.recv(WAIT).unwrap().message,PluginMessage::ShowAlert{context} if context==k)
         );
@@ -117,23 +144,23 @@ impl Source for Sequence {
 fn only_single_d20_naturals_highlight_even_when_modified() {
     let mut deck = Harness::start(plugin::<Sequence>());
     deck.appear("k", "roll", json!({"modifier":4}));
-    deck.face("k", WAIT).unwrap();
-    for (total, detail) in [("24", "NAT 20"), ("5", "NAT 1"), ("20", "Total")] {
+    shown(&deck, "k");
+    for (total, detail) in [("24", "NAT 20"), ("5", "NAT 1"), ("20", "")] {
         deck.press("k");
         let face = result(&deck, "k");
         assert_eq!(face.value.as_deref(), Some(total));
-        assert_eq!(face.detail.as_deref(), Some(detail));
+        assert_eq!(face.detail.unwrap_or_default(), detail);
     }
     deck.change_settings("k", json!({"count":2}));
-    assert_eq!(deck.face("k", WAIT).unwrap().value.as_deref(), Some("Roll"));
+    assert_eq!(shown(&deck, "k").value, None);
     deck.press("k");
     let pair = result(&deck, "k");
     assert_eq!(pair.value.as_deref(), Some("20"));
-    assert_eq!(pair.detail.as_deref(), Some("Total"));
+    assert_eq!(pair.detail, None);
     deck.appear("other", "roll", json!({"die":"D100"}));
-    deck.face("other", WAIT).unwrap();
+    shown(&deck, "other");
     deck.press("other");
-    assert_eq!(result(&deck, "other").detail.as_deref(), Some("Total"));
+    assert_eq!(result(&deck, "other").detail, None);
     deck.finish().unwrap();
 }
 
@@ -141,7 +168,7 @@ fn only_single_d20_naturals_highlight_even_when_modified() {
 fn preset_and_custom_limits_show_signed_totals_and_explain_excess() {
     let mut deck = Harness::start(plugin::<Maximum>());
     deck.appear("k", "roll", json!({}));
-    deck.face("k", WAIT).unwrap();
+    shown(&deck, "k");
     for (mut settings, expected) in [
         (json!({"die":"D4"}), "4"),
         (json!({"die":"D6"}), "6"),
@@ -158,18 +185,12 @@ fn preset_and_custom_limits_show_signed_totals_and_explain_excess() {
     ] {
         settings["animate"] = false.into();
         deck.change_settings("k", settings);
-        deck.face("k", WAIT).unwrap();
+        shown(&deck, "k");
         deck.press("k");
-        assert_eq!(
-            deck.face("k", WAIT).unwrap().value.as_deref(),
-            Some(expected)
-        );
+        assert_eq!(shown(&deck, "k").value.as_deref(), Some(expected));
     }
     deck.change_settings("k", json!({"count":100,"die":"D100"}));
-    assert_eq!(
-        deck.face("k", WAIT).unwrap().detail.as_deref(),
-        Some("Max 9999")
-    );
+    assert_eq!(shown(&deck, "k").value.as_deref(), Some("Max 9999"));
     deck.finish().unwrap();
 }
 
@@ -194,24 +215,24 @@ fn same_results(action: &str, settings: Value, expected: [&str; 5]) {
     };
     let mut deck = Harness::start(plugin::<Script>());
     deck.appear("instant", action, with("animate", false.into()));
-    deck.face("instant", WAIT).unwrap();
-    let mut shown = "";
+    shown(&deck, "instant");
+    let mut last = "";
     for expected in expected {
         deck.press("instant");
-        if expected == shown {
-            // The SDK does not send a face equal to the one shown.
+        if expected == last {
+            // The SDK does not send a picture equal to the one shown.
             assert!(deck.recv(QUIET).is_none());
             continue;
         }
-        let face = deck.face("instant", WAIT).unwrap();
+        let face = shown(&deck, "instant");
         assert_eq!(face.value.as_deref(), Some(expected));
-        shown = expected;
+        last = expected;
     }
     deck.appear("animated", action, with("animation_ms", 200.into()));
-    deck.face("animated", WAIT).unwrap();
+    shown(&deck, "animated");
     for expected in &expected[..2] {
         deck.press("animated");
-        let first = deck.face("animated", WAIT).unwrap();
+        let first = shown(&deck, "animated");
         assert!(first.detail.unwrap().ends_with('…'));
         assert_eq!(value(&deck, "animated"), *expected);
     }
@@ -242,7 +263,7 @@ fn coin_flip_shows_heads_or_tails_the_same_with_animation() {
     );
     let mut deck = Harness::start(plugin::<Random>());
     deck.appear("k", "coin", json!({}));
-    assert_eq!(deck.face("k", WAIT).unwrap().value.as_deref(), Some("Flip"));
+    assert_eq!(shown(&deck, "k").value, None);
     deck.press("k");
     assert!(["Heads", "Tails"].contains(&value(&deck, "k").as_str()));
     deck.finish().unwrap();
@@ -272,13 +293,13 @@ fn the_highest_number_can_come_up_and_equal_ends_are_a_range() {
         "number",
         json!({"min":-99999,"max":99999,"animate":false}),
     );
-    let ready = deck.face("k", WAIT).unwrap();
-    assert_eq!(ready.label.as_deref(), Some("-99999 to 99999"));
-    assert_eq!(ready.value.as_deref(), Some("Pick"));
+    let ready = shown(&deck, "k");
+    assert_eq!(ready.label, "-99999 to 99999");
+    assert_eq!(ready.value, None);
     deck.press("k");
     assert_eq!(value(&deck, "k"), "99999");
     deck.change_settings("k", json!({"min":7,"max":7}));
-    deck.face("k", WAIT).unwrap();
+    shown(&deck, "k");
     deck.press("k");
     assert_eq!(value(&deck, "k"), "7");
     deck.finish().unwrap();
@@ -309,9 +330,9 @@ fn invalid_ranges_and_animations_alert_without_drawing() {
         let k = i.to_string();
         deck.appear(&k, action, bad);
         deck.press(&k);
-        let face = deck.face(&k, WAIT).unwrap();
-        assert_eq!(face.value.as_deref(), Some("Fix"));
-        assert_eq!(face.detail.as_deref(), Some(reason));
+        let face = shown(&deck, &k);
+        assert_eq!(face.label, "Fix");
+        assert_eq!(face.value.as_deref(), Some(reason));
         assert!(
             matches!(deck.recv(WAIT).unwrap().message, PluginMessage::ShowAlert { context } if context == k)
         );
@@ -324,10 +345,10 @@ fn invalid_ranges_and_animations_alert_without_drawing() {
 fn a_press_during_an_animation_starts_it_again_and_leaves_no_timer() {
     let mut deck = Harness::start(plugin::<Script>());
     deck.appear("k", "number", json!({"animation_ms":300}));
-    deck.face("k", WAIT).unwrap();
+    shown(&deck, "k");
     deck.press("k");
     for _ in 0..2 {
-        let frame = deck.face("k", WAIT).unwrap();
+        let frame = shown(&deck, "k");
         assert_eq!(frame.detail.as_deref(), Some("Picking…"));
     }
     let pressed = Instant::now();
@@ -345,19 +366,19 @@ fn a_key_that_disappears_or_is_edited_stops_its_animation() {
         // Another key takes its place, or the same one comes back.
         for next in ["other", "k"] {
             deck.appear("k", action, json!({}));
-            let ready = deck.face("k", WAIT).unwrap();
+            let ready = shown(&deck, "k");
             assert_eq!(ready.detail, None);
             deck.press("k");
-            deck.face("k", WAIT).unwrap();
+            shown(&deck, "k");
             deck.disappear("k");
             deck.appear(next, action, json!({}));
-            while deck.face(next, WAIT).unwrap() != ready {}
+            while shown(&deck, next) != ready {}
             assert!(deck.recv(QUIET).is_none());
 
             deck.press(next);
-            deck.face(next, WAIT).unwrap();
+            shown(&deck, next);
             deck.change_settings(next, json!({"animation_ms":100}));
-            while deck.face(next, WAIT).unwrap() != ready {}
+            while shown(&deck, next) != ready {}
             assert!(deck.recv(QUIET).is_none());
         }
     }
@@ -370,7 +391,7 @@ fn animations_take_half_a_second_unless_changed_and_do_not_mix_keys() {
     deck.appear("slow", "number", json!({}));
     deck.appear("quick", "coin", json!({"animation_ms":100}));
     deck.appear("instant", "roll", json!({"animate":false}));
-    deck.face("instant", WAIT).unwrap();
+    shown(&deck, "instant");
     let pressed = Instant::now();
     for key in ["slow", "quick", "instant"] {
         deck.press(key);
@@ -390,56 +411,84 @@ fn animations_take_half_a_second_unless_changed_and_do_not_mix_keys() {
     deck.finish().unwrap();
 }
 
-/// Not a check: draws faces for a person to look at. See the README.
+const DUSK: &str = r##"<linearGradient id="g" x2="0" y2="1"><stop stop-color="#1a1440"/><stop offset=".6" stop-color="#a8446b"/><stop offset="1" stop-color="#f0a35e"/></linearGradient><rect width="1000" height="1000" fill="url(#g)"/>"##;
+const BRIGHT: &str = r##"<rect width="1000" height="1000" fill="#eef6ff"/>"##;
+
+/// Every look of a key at the 72 × 72 pixels of a Stream Deck MK.2: nothing
+/// runs off the key or fills it. Set DICE_PREVIEW to a path to look at them.
 #[test]
-#[ignore = "writes target/preview.png"]
-fn preview() {
-    /// The face after some presses: the last result, or a frame before it.
-    fn shot<S: Source>(action: &str, settings: Value, presses: usize, frame: bool) -> Face {
+fn pictures_fit_the_key_and_leave_the_wallpaper_visible() {
+    use resvg::tiny_skia::{Pixmap, Transform};
+    use resvg::usvg::{Options, Tree};
+    let render = |svg: &str, (width, height), scale| {
+        let tree = Tree::from_str(svg, &Options::default()).unwrap();
+        let mut picture = Pixmap::new(width, height).unwrap();
+        let scale = Transform::from_scale(scale, scale);
+        resvg::render(&tree, scale, &mut picture.as_mut());
+        picture
+    };
+    /// Before a press, during the animation and after `presses`.
+    fn looks<S: Source>(action: &str, settings: Value, presses: usize) -> Vec<String> {
         let mut deck = Harness::start(plugin::<S>());
         deck.appear("k", action, settings);
-        let mut face = deck.face("k", WAIT).unwrap();
+        let mut looks = vec![image(&deck, "k")];
         for _ in 0..presses {
             deck.press("k");
-            face = if frame {
-                deck.face("k", WAIT).unwrap();
-                deck.face("k", WAIT).unwrap()
-            } else {
-                result(&deck, "k")
-            };
+            let frame = image(&deck, "k");
+            let mut last = frame.clone();
+            while last.contains('…') {
+                last = image(&deck, "k");
+            }
+            looks.extend([frame, last]);
         }
-        face
+        looks
     }
-    let widest = json!({"min":-99999,"max":99999});
-    preview::write(&[
-        vec![
-            shot::<Script>("roll", json!({}), 0, false),
-            shot::<Script>("roll", json!({}), 1, true),
-            shot::<Script>("roll", json!({"die":"D6","count":2,"modifier":3}), 1, false),
-            shot::<Script>("roll", json!({}), 2, false),
-            shot::<Script>("roll", json!({}), 1, false),
-            shot::<Maximum>(
-                "roll",
-                json!({"die":"D100","count":100,"modifier":-1}),
-                1,
-                false,
-            ),
-        ],
-        vec![
-            shot::<Script>("coin", json!({}), 0, false),
-            shot::<Script>("coin", json!({}), 1, true),
-            shot::<Script>("coin", json!({}), 1, false),
-            shot::<Script>("coin", json!({}), 2, false),
-            shot::<Script>("coin", json!({"animate":"no"}), 0, false),
-            shot::<Script>("coin", json!({"animation_ms":0}), 0, false),
-        ],
-        vec![
-            shot::<Script>("number", json!({}), 0, false),
-            shot::<Script>("number", json!({}), 1, true),
-            shot::<Script>("number", json!({}), 3, false),
-            shot::<Script>("number", widest.clone(), 1, true),
-            shot::<Script>("number", widest, 1, false),
-            shot::<Script>("number", json!({"min":2,"max":1}), 0, false),
-        ],
-    ]);
+    let quick = |mut settings: Value| {
+        settings["animation_ms"] = 100.into();
+        settings
+    };
+    let widest = quick(json!({"min":-99999,"max":99999}));
+    let most = quick(json!({"die":"D100","count":100,"modifier":-1}));
+    let pool = quick(json!({"die":"D6","count":2,"modifier":3}));
+    let keys = [
+        looks::<Script>("roll", quick(json!({})), 2),
+        looks::<Script>("roll", pool, 1),
+        looks::<Maximum>("roll", most, 1),
+        looks::<Script>("coin", quick(json!({})), 2),
+        looks::<Script>("number", quick(json!({})), 2),
+        looks::<Script>("number", widest, 1),
+        looks::<Script>("number", json!({"min":2,"max":1}), 0),
+    ]
+    .concat();
+    let columns = 8;
+    let rows = keys.len().div_ceil(columns);
+    let (width, height) = (columns as u32 * 80, rows as u32 * 80);
+    let mut sheet = Pixmap::new(width, height * 2).unwrap();
+    for (half, wallpaper) in [DUSK, BRIGHT].into_iter().enumerate() {
+        let back = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}">{wallpaper}</svg>"#
+        );
+        let paint = Default::default();
+        let mut put = |tile: &Pixmap, x: usize, y: usize| {
+            let y = half * rows * 80 + y;
+            let none = Transform::identity();
+            sheet.draw_pixmap(x as i32, y as i32, tile.as_ref(), &paint, none, None);
+        };
+        put(&render(&back, (width, height), 1.0), 0, 0);
+        for (i, svg) in keys.iter().enumerate() {
+            let tile = render(svg, (72, 72), 0.5);
+            let edge = |i: usize| [i % 72, i / 72].iter().any(|n| matches!(n, 0 | 71));
+            let clear = |i: usize| tile.pixels()[i].alpha() == 0;
+            assert!(
+                (0..72 * 72).all(|i| !edge(i) || clear(i)),
+                "runs off: {svg}"
+            );
+            let free = (0..72 * 72).filter(|i| clear(*i)).count();
+            assert!(free > 72 * 72 / 4, "hides the wallpaper: {svg}");
+            put(&tile, i % columns * 80 + 4, i / columns * 80 + 4);
+        }
+    }
+    if let Some(path) = std::env::var_os("DICE_PREVIEW") {
+        sheet.save_png(path).unwrap();
+    }
 }

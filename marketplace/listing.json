@@ -17,6 +17,7 @@
   "support_url": "https://github.com/auuruum/dice/issues",
   "media": {
     "icon": { "file": "icon.png", "redistributable": true },
+    "banner": { "file": "banner.png", "redistributable": true },
     "screenshots": [{ "file": "keys.png", "redistributable": true }]
   }
 }

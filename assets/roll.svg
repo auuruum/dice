@@ -1,11 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72">
-  <g transform="rotate(-16 36 36)">
-    <rect x="9" y="13" width="54" height="54" rx="12" fill="#197d91"/>
-    <rect x="9" y="6" width="54" height="54" rx="12" fill="#66ead6"/>
-    <g fill="#123046">
-      <circle cx="23" cy="20" r="5"/><circle cx="49" cy="20" r="5"/>
-      <circle cx="23" cy="46" r="5"/><circle cx="49" cy="46" r="5"/>
-      <path d="M36 22 39 30 47 33 39 36 36 44 33 36 25 33 33 30Z"/>
+  <g transform="rotate(-10 36 36)">
+    <rect x="9" y="9" width="54" height="54" rx="10.8" fill="#fff" stroke="#2b3350" stroke-width="3.5"/>
+    <g fill="#2b3350">
+      <circle cx="22.5" cy="22.5" r="5.13"/>
+      <circle cx="49.5" cy="22.5" r="5.13"/>
+      <circle cx="36" cy="36" r="5.13"/>
+      <circle cx="22.5" cy="49.5" r="5.13"/>
+      <circle cx="49.5" cy="49.5" r="5.13"/>
     </g>
   </g>
 </svg>

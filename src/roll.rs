@@ -1,4 +1,5 @@
 use crate::Source;
+use crate::draw;
 use crate::play::{Game, spread, whole};
 use deckly_sdk::prelude::*;
 use serde_json::Value;
@@ -48,7 +49,6 @@ impl Game for Roll {
     const NAME: &'static str = "Roll Dice";
     const TOOLTIP: &'static str = "Roll offline and show the total, including the modifier.";
     const ICON: &'static str = "assets/roll.svg";
-    const READY: &'static str = "Roll";
     const BUSY: &'static str = "Rolling…";
     type Settings = Settings;
 
@@ -113,18 +113,15 @@ impl Game for Roll {
         (raw + self.modifier).to_string()
     }
 
-    fn finish(&self, face: Face, raw: i64) -> Face {
+    fn picture(&self, raw: Option<i64>) -> Option<&'static str> {
+        raw.is_none().then_some(include_str!("../assets/roll.svg"))
+    }
+
+    fn mark(&self, raw: i64) -> Option<(&'static str, &'static str)> {
         match (self.count, self.sides, raw) {
-            (1, 20, 20) => face
-                .detail("NAT 20")
-                // Light text: Deckly's black outline smears dark small print.
-                .background(Color::rgb(98, 50, 0))
-                .color(Color::rgb(255, 232, 110)),
-            (1, 20, 1) => face
-                .detail("NAT 1")
-                .background(Color::rgb(140, 25, 55))
-                .color(Color::rgb(255, 255, 255)),
-            _ => face.detail("Total"),
+            (1, 20, 20) => Some(("NAT 20", draw::GOLD)),
+            (1, 20, 1) => Some(("NAT 1", draw::RED)),
+            _ => None,
         }
     }
 }

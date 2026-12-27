@@ -1,0 +1,16 @@
+{
+  "tagline": "Roll, flip or pick with one key",
+  "keys": [
+    { "at": [1, 0], "action": "roll" },
+    { "at": [2, 0], "action": "roll", "press": true },
+    { "at": [3, 0], "action": "roll", "until": "NAT 20" },
+    { "at": [1, 1], "action": "coin" },
+    { "at": [2, 1], "action": "coin", "until": "Heads" },
+    { "at": [1, 2], "action": "number" },
+    { "at": [2, 2], "action": "number", "press": true }
+  ],
+  "pictures": [
+    { "style": "banner", "file": "media/banner.png" },
+    { "style": "desk", "file": "media/keys.png" }
+  ]
+}
