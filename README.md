@@ -4,7 +4,7 @@ Roll any dice, flip a coin or pick a random number with one key. Works offline.
 
 ![A deck with the plugin's keys](marketplace/media/keys.png)
 
-[![Install in Deckly](https://deckly-app.github.io/marketplace/buttons/install-in-deckly.svg)](https://deckly-app.github.io/marketplace/plugins/com.auuruum.dice/)
+[![Install in Deckly](https://deckly-app.github.io/marketplace/buttons/install-in-deckly.svg)](https://deckly-app.github.io/marketplace/install/com.auuruum.dice/)
 
 ## Use it
 
